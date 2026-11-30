@@ -39,6 +39,9 @@
 >
 > 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器。
 
+**已完成的消融**：数据增强加强（E02）已测，mIoU +0.0018 落在噪声内、吞吐 −33%，不采纳。
+完整实验记录与判据见 [experiments.md](experiments.md)。
+
 ---
 
 ## 环境
