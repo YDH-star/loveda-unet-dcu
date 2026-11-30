@@ -13,24 +13,18 @@
 
 ## 结果
 
-> **状态：Baseline 训练进行中（目标 40 epoch）。** 下表为 epoch 24 的中期评测值，训练完成后更新为最终结果。
+> Baseline 训练进行中（目标 40 epoch），精度指标待训练完成后填入。
 
 | 指标 | Baseline (CE) | 说明 |
 |---|---|---|
-| **mIoU** | 0.4861 | epoch 24 中期值，训练中 |
-| mAcc | 0.5998 | 像素准确率 |
-| val_loss | 1.0750 | 交叉熵（随机下界 ln7 = 1.946） |
+| **mIoU** | — | 待填 |
+| mAcc | — | 待填 |
+| val_loss | — | 待填 |
 | 训练吞吐 | 30.0 img/s | batch 6 / 4 workers / fp32 |
 | 显存峰值 | 2.50 GB | 16 GB 仅用 16% |
 | 推理延迟 | 36.4 ms/img | 512×512 单张 |
 
-**Per-class IoU**
-
-| background | building | road | water | barren | forest | agriculture |
-|---|---|---|---|---|---|---|
-| 0.525 | **0.639** | 0.513 | 0.580 | 0.271 | 0.386 | 0.488 |
-
-> 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器，超出该基线。
+**Per-class IoU**：待训练完成后补充。
 
 ---
 
