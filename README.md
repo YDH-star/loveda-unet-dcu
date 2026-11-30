@@ -13,18 +13,31 @@
 
 ## 结果
 
-> Baseline 训练进行中（目标 40 epoch），精度指标待训练完成后填入。
-
 | 指标 | Baseline (CE) | 说明 |
 |---|---|---|
-| **mIoU** | — | 待填 |
-| mAcc | — | 待填 |
-| val_loss | — | 待填 |
-| 训练吞吐 | 30.0 img/s | batch 6 / 4 workers / fp32 |
+| **mIoU** | **0.5128** | epoch 23，验证集 1669 张 |
+| mAcc | 0.6342 | 像素准确率 |
+| val_loss | 0.9292 | 交叉熵（随机下界 ln7 = 1.946） |
+| 训练吞吐 | 30.4 img/s | batch 6 / 4 workers / fp32，34 轮均值 |
 | 显存峰值 | 2.50 GB | 16 GB 仅用 16% |
-| 推理延迟 | 36.4 ms/img | 512×512 单张 |
+| 推理延迟 | 34.3 ms/img | 512×512 单张，验证集均值 |
 
-**Per-class IoU**：待训练完成后补充。
+**Per-class IoU**
+
+| background | building | road | water | barren | forest | agriculture |
+|---|---|---|---|---|---|---|
+| 0.534 | **0.623** | 0.507 | 0.630 | 0.361 | 0.434 | 0.500 |
+
+![训练曲线](docs/figs/training_curve.png)
+
+**收敛形态**：验证集 mIoU 在 epoch 23 达到峰值后进入平台期，其后 10 轮（ep24~ep33）未再突破；
+同期 `train_loss` 继续从 0.5877 降至 0.5296，而 `val_loss` 从 0.9292 回升至 1.0383。
+这是典型的过拟合信号，故在第 34 轮提前停止，取 epoch 23 的 checkpoint 作为 baseline。
+
+> **指标口径声明**：该 checkpoint 按验证集 mIoU 挑选，存在选择性偏差（从 34 个 epoch 中取最优）。
+> 项目无独立测试集，实际泛化性能可能略低于此值。
+>
+> 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器。
 
 ---
 
@@ -107,9 +120,12 @@ unet/
 │   ├── losses.py            CE / Dice / Combined
 │   └── metrics.py           混淆矩阵累积计算 mIoU / mAcc
 ├── tools/
-│   └── prepare_data.py      索引生成 + 类别分布统计
+│   ├── prepare_data.py      索引生成 + 类别分布统计
+│   └── plot_curve.py        从 csv 绘制训练曲线（本地运行）
 ├── docs/
-│   └── PERFORMANCE.md       性能基准与优化记录
+│   ├── PERFORMANCE.md       性能基准与优化记录
+│   └── figs/
+│       └── training_curve.png
 └── data/ ckpt/ logs/        （不入库）
 ```
 
@@ -180,7 +196,8 @@ msk = msk[:512, :512]                   # 左上角 <- 错开 256 像素
 
 **修复**：统一使用同一组 `(top, left)` 偏移。
 
-**效果**：同一份权重，mIoU 从 0.1861 -> **0.4861**，val_loss 从 2.15 -> 1.075。
+**效果**：同一份 epoch 24 权重重新评测，mIoU 从 0.1861 -> **0.4861**，val_loss 从 2.15 -> 1.075。
+修复前该轮次的指标全部作废，修复后重新训练得到上文 baseline。
 
 > 教训：图像与标签的任何几何变换必须共用同一组参数；`ln(num_classes)` 是判断评测是否失效的硬下界。
 
