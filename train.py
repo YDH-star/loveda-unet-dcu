@@ -81,10 +81,12 @@ def main():
     print(json.dumps(cfg, ensure_ascii=False, indent=2))
 
     train_loader = build_loader(cfg["data"]["index_csv"], "train", cfg["data"]["size"],
-                                t["batch_size"], cfg["data"]["num_workers"], True)
+                                t["batch_size"], cfg["data"]["num_workers"], True,
+                                cfg.get("aug"))
     val_loader = build_loader(cfg["data"]["index_csv"], "val", cfg["data"]["size"],
                               t.get("val_batch_size", t["batch_size"]), cfg["data"]["num_workers"], False)
     print(f"train batches: {len(train_loader)} | val batches: {len(val_loader)}")
+    print(f"aug: {cfg.get('aug')}")
 
     model = build_model(cfg["model"]["num_classes"], cfg["model"].get("pretrained")).to(dev)
     if t.get("channels_last"):

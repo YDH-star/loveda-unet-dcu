@@ -1,0 +1,36 @@
+# E02：增强加强
+# 相对 baseline 只改 aug 一项（单变量），其余配置完全一致。
+# 针对 E00 诊断出的过拟合：ep23 见顶后 train_loss 仍降 9.9%、val_loss 升 11.7%。
+seed: 42
+
+data:
+  index_csv: data/index.csv
+  size: 512
+  num_workers: 4
+
+model:
+  num_classes: 7
+  pretrained: ckpt/pretrained/resnet34-b627a593.pth
+  channels_last: false
+
+aug:
+  hflip: 0.5
+  vflip: 0.5
+  rot90: true
+  scale: [0.8, 1.25]    # 尺度抖动：模拟不同成像高度/GSD
+  rotate: 8.0           # 小角度旋转，p=0.3
+  color: 0.3            # 亮度/对比度/饱和度，色相 0.03
+
+train:
+  epochs: 40
+  batch_size: 6
+  val_batch_size: 6
+  lr: 0.0001
+  weight_decay: 0.0001
+  amp: false
+  loss: ce
+  ignore_index: 255
+  grad_clip: 1.0
+  log_every: 20
+  save_dir: ckpt/e02
+  log_csv: logs/train_e02_aug.csv
