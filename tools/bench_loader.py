@@ -42,6 +42,9 @@ def main():
     aug = AUG_PRESETS[args.aug]
 
     print(f"aug={args.aug} batch={args.batch_size} size={args.size} batches={args.batches}")
+    print("注意：--batches 小的时候只覆盖数据集一小部分，重复读取会命中页缓存，"
+          "绝对值偏高且后跑的配置占便宜。跨配置比较请保证 batches 远大于 worker 数，"
+          "或改用整轮训练（train.py epochs=1）作为端到端口径。")
     print(f"{'workers':>8} {'img/s':>9} {'ms/样本':>9} {'相对 0':>8}")
     base = None
     for nw in args.workers:

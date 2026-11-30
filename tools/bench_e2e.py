@@ -57,10 +57,20 @@ def main():
     opt = torch.optim.AdamW(model.parameters(), lr=t["lr"], weight_decay=t.get("weight_decay", 1e-4))
     scaler = torch.amp.GradScaler("cuda", enabled=t.get("amp", False))
 
+    def _off(v):
+        """增强项是否等于「关闭」的默认值。"""
+        if isinstance(v, (list, tuple)):
+            return len(v) == 2 and v[0] == v[1] == 1.0
+        return not v
+
+    aug_cfg = cfg.get("aug") or {}
+    aug_label = "off" if all(_off(v) for v in aug_cfg.values()) else "on"
     mode = (f"bs{t['batch_size']} nw{cfg['data']['num_workers']} "
             f"{'amp' if t.get('amp') else 'fp32'}"
-            f"{' +ch_last' if cfg['model'].get('channels_last') else ''} aug={cfg.get('aug') and 'on' or 'off'}")
+            f"{' +ch_last' if cfg['model'].get('channels_last') else ''} aug={aug_label}")
     print(f"device: {torch.cuda.get_device_name(0)} | {mode} | iters {args.iters}")
+    print("注意：本脚本只跑短程稳态，数据集的一小部分会留在页缓存中，"
+          "绝对值通常高于整轮训练日志。跨配置比较请在相同条件下进行。")
 
     model.train()
     it = iter(tr)

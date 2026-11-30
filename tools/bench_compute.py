@@ -29,6 +29,8 @@ def run(model, crit, bs, dtype, iters, size=512):
     amp_dtype = torch.float16 if dtype == "fp16" else torch.bfloat16
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
+    box = [float("nan")]
+
     def step():
         opt.zero_grad(set_to_none=True)
         with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=use_amp):
@@ -36,6 +38,7 @@ def run(model, crit, bs, dtype, iters, size=512):
         scaler.scale(loss).backward()
         scaler.step(opt)
         scaler.update()
+        box[0] = loss.item()
 
     for _ in range(3):                     # 预热（含 cudnn 算法选择）
         step()
@@ -47,7 +50,7 @@ def run(model, crit, bs, dtype, iters, size=512):
     torch.cuda.synchronize()
     dt = time.time() - t0
     peak = torch.cuda.max_memory_allocated() / 1024 ** 3
-    return bs * iters / dt, peak, loss.item()
+    return bs * iters / dt, peak, box[0]
 
 
 def main():
