@@ -1,0 +1,27 @@
+# U-Net baseline：干净配置，不含任何技巧
+# 所有后续改进都相对这一组数字做对比，不要随意修改
+seed: 42
+
+data:
+  index_csv: data/index.csv
+  size: 512
+  num_workers: 4
+
+model:
+  num_classes: 7
+  pretrained: ckpt/pretrained/resnet34-b627a593.pth
+  channels_last: false
+
+train:
+  epochs: 40
+  batch_size: 6
+  val_batch_size: 6
+  lr: 0.0001
+  weight_decay: 0.0001
+  amp: false          # baseline 关闭，保证指标干净
+  loss: ce            # baseline 用纯 CE
+  ignore_index: 255
+  grad_clip: 1.0
+  log_every: 20
+  save_dir: ckpt
+  log_csv: logs/train_baseline.csv

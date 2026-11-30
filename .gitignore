@@ -1,0 +1,23 @@
+# 数据与产物（体积大，不入库）
+data/
+ckpt/
+logs/
+*.zip
+*.tar.gz
+*.pth
+*.bin
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 系统
+.DS_Store
+Thumbs.db
