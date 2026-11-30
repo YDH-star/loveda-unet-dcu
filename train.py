@@ -120,8 +120,9 @@ def main():
 
     for epoch in range(start_epoch, t["epochs"]):
         model.train()
-        metric = SegMetric(cfg["model"]["num_classes"], t.get("ignore_index", IGNORE_INDEX))
-        run_loss, n_img = 0.0, 0
+        n_img = 0
+        # 损失累积留在 GPU 上，整个 epoch 只同步一次（见 docs/PERFORMANCE.md 2.5）
+        loss_acc = torch.zeros((), device=dev)
         torch.cuda.reset_peak_memory_stats() if dev == "cuda" else None
         t0 = time.time()
 
@@ -141,16 +142,15 @@ def main():
                 torch.nn.utils.clip_grad_norm_(model.parameters(), t["grad_clip"])
             scaler.step(opt); scaler.update()
 
-            run_loss += loss.item() * img.size(0); n_img += img.size(0)
-            metric.update(out.argmax(1), msk)
+            loss_acc += loss.detach() * img.size(0)   # 按样本数加权，与旧的逐迭代口径一致
+            n_img += img.size(0)
 
             if it % t.get("log_every", 20) == 0:
                 lr = opt.param_groups[0]["lr"]
                 print(f"  ep{epoch} it{it}/{len(train_loader)} loss={loss.item():.4f} lr={lr:.2e}", flush=True)
 
         train_time = time.time() - t0
-        tr_loss = run_loss / max(1, n_img)
-        tr_miou = metric.compute()["miou"]
+        tr_loss = float(loss_acc.item()) / max(1, n_img)
         thr = n_img / train_time
         sched.step()
 
