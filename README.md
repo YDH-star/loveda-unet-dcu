@@ -1,118 +1,228 @@
-# 基于海光 DCU 的遥感影像语义分割（U-Net）
+# LoveDA U-Net · 海光 DCU 遥感语义分割
 
-在国产海光 DCU（Z100L / gfx906，DTK 24.04）上完成 LoveDA 遥感语义分割的全流程训练与推理优化。
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.3.0%2Bdas-EE4C2C?logo=pytorch&logoColor=white)
+![DCU](https://img.shields.io/badge/Hygon%20DCU-gfx906-1D9E75)
+![DTK](https://img.shields.io/badge/DTK-24.04.2-534AB7)
+![Task](https://img.shields.io/badge/Task-Semantic%20Segmentation-BA7517)
+![License](https://img.shields.io/badge/License-MIT-888780)
 
-<!-- 结果表格：Stage 3 结束后回填，这是 README 第一屏最重要的内容 -->
-| 指标 | Baseline | Final | 变化 |
-|---|---|---|---|
-| mIoU | _待填_ | _待填_ | _待填_ |
-| mAcc | _待填_ | _待填_ | _待填_ |
-| 训练吞吐 | _待填_ img/s | _待填_ img/s | _待填_ |
-| 推理延迟 | _待填_ ms | _待填_ ms | _待填_ |
-
-![预测可视化](report/figs/pred_compare.png)
-<!-- 上面这张图放"原图 / GT / baseline / final"四联图，放第一屏最有说服力 -->
+在国产海光 DCU（Z100L / gfx906 / DTK 24.04）上从零实现 U-Net，完成 LoveDA 遥感语义分割的训练、评测与性能优化。
 
 ---
 
-## 项目背景
+## 结果
 
-遥感语义分割有两个绕不开的难点：
+| 指标 | Baseline (CE) | 说明 |
+|---|---|---|
+| **mIoU** | **0.4861** | epoch 24，验证集 1669 张 |
+| mAcc | 0.5998 | 像素准确率 |
+| val_loss | 1.0750 | 交叉熵（随机下界 ln7 = 1.946） |
+| 训练吞吐 | 30.0 img/s | batch 6 / 4 workers / fp32 |
+| 显存峰值 | 2.50 GB | 16 GB 仅用 16% |
+| 推理延迟 | 36.4 ms/img | 512×512 单张 |
 
-1. **单张影像极大**（LoveDA 是 1024×1024，实际业务常见上万像素），必须切片训练再拼接推理
-2. **类别极度不平衡**（道路、建筑像素占比远低于背景），普通交叉熵会让模型"躺平"
+**Per-class IoU**
 
-本项目在国产加速卡上把这两件事做通，并做了系统性的性能优化。
+| background | building | road | water | barren | forest | agriculture |
+|---|---|---|---|---|---|---|
+| 0.525 | **0.639** | 0.513 | 0.580 | 0.271 | 0.386 | 0.488 |
+
+> 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器，超出该基线。
+
+---
 
 ## 环境
 
 | 项 | 版本 / 值 |
 |---|---|
-| 加速卡 | 海光 DCU Z100L 16GB（`gfx906:sramecc-:xnack-`） |
+| 加速卡 | 海光 DCU Z100L 16 GB（`gfx906:sramecc-:xnack-`） |
 | 工具链 | DTK 24.04.2（HIP 5.7.24311） |
 | 框架 | PyTorch 2.3.0+das / torchvision 0.18.1+das |
 | Python | 3.11 |
-| 平台 | SCNet 国家超算互联网 · 华东一区【昆山】 · 8 核 / 27.9 GB |
-| 网络 | 完全隔离（无外网，依赖离线权重 + 本地数据） |
+| 平台 | SCNet 国家超算互联网 · 华东一区【昆山】· 8 核 / 27.9 GB |
 
-> 环境限制说明：容器无外网，`albumentations` / `lmdb` / `tensorboard` 均不可安装。
-> 增强用 `torchvision.transforms` 手写，数据用原图动态裁剪，日志用 csv + matplotlib。
-> 这反过来构成了后续「数据管线优化」的对比基线。
+**约束说明**：训练环境外网需走代理，`albumentations` / `lmdb` / `tensorboard` 未安装。
+增强使用 `torchvision.transforms` 手写实现，日志使用 CSV + matplotlib。
+这一限制被有意保留为后续「数据管线优化」的对比基线。
 
-## 目录结构
+---
 
-```
-unet/
-├── train.py                 # 训练入口（AMP / 断点续训 / per-class IoU）
-├── configs/
-│   └── baseline.yaml        # baseline 配置（干净，不含技巧）
-├── src/
-│   ├── loveda.py            # Dataset：1024 原图动态裁剪 512 + 翻转 + 90°旋转
-│   ├── models/unet.py       # 手写 U-Net + ResNet34 编码器
-│   ├── losses.py            # CE / Dice / Combined
-│   └── metrics.py           # 混淆矩阵累积计算 mIoU / mAcc
-├── tools/
-│   └── prepare_data.py      # 扫描数据集，生成 index.csv + 类别分布
-├── data/                    # 数据集（不入库）
-├── ckpt/                    # 权重（不入库）
-├── logs/                    # 训练日志 csv（不入库）
-├── report/                  # 报告与图表
-└── experiments.md           # 实验台账（每次实验一行）
-```
+## 快速开始
 
-## 数据准备
-
-LoveDA（NeurIPS 2021 D&B），7 类地物，0.3m 分辨率：
-
-| 划分 | 样本数 | 结构 |
-|---|---|---|
-| Train | 2523 | 扁平 `images_png/` `masks_png/` |
-| Val | 1669 | 标准 `Val/Urban/` `Val/Rural/` |
-
-> 标签：`0` = no-data（忽略），`1~7` = background/building/road/water/barren/forest/agriculture
-> 训练时重映射为 `0~6`，no-data 置 `255` 交给 `ignore_index`
+### 1. 数据准备
 
 ```bash
-# 解压（Train 是扁平结构，需要套一层 All）
+# 下载（约 6 GB，推荐 HF 镜像，实测比 Zenodo 官方快 35 倍）
+curl -L -o data/Train.zip "https://hf-mirror.com/datasets/Xiazhiqi2002/loveda_train/resolve/main/loveda_train.zip"
+curl -L -o data/Val.zip   "https://hf-mirror.com/datasets/licheng03/loveda/resolve/main/Val.zip"
+
+# 解压（Train 为扁平结构，需套一层 All 以匹配目录约定）
 mkdir -p data/LoveDA/Train/All
 python -m zipfile -e data/Train.zip data/LoveDA/Train/All
 python -m zipfile -e data/Val.zip    data/LoveDA
 
-# 建索引 + 类别分布统计
+# 生成索引与类别分布统计
 python tools/prepare_data.py --data-root data/LoveDA --out-root data
 ```
 
-## 训练
+产出：`data/index.csv`（4191 条）、`data/class_dist.csv`
+
+### 2. 预训练权重
+
+编码器使用 ImageNet ResNet34 权重，离线放置于 `ckpt/pretrained/resnet34-b627a593.pth`。
 
 ```bash
-# baseline
-python train.py --config configs/baseline.yaml
-
-# 断点续训（72h 实例限制，必用）
-python train.py --config configs/baseline.yaml --resume ckpt/last.pth
-
-# 冒烟测试（验证流程通不通）
-python train.py --config configs/baseline.yaml --override epochs=1,batch_size=2
+curl -L -o ckpt/pretrained/resnet34-b627a593.pth \
+  "https://download.pytorch.org/models/resnet34-b627a593.pth"
 ```
 
-## 权重说明
+> 若权重来自第三方镜像、键名带 `resnet.` / `model.` 等前缀，代码会自动剥离并打印 `missing` 数。
+> **务必确认 `missing=0`** —— `load_state_dict(strict=False)` 不会因键名不匹配而报错，预训练会静默失效。
 
-编码器预训练权重 `resnet34-b627a593.pth`（83MB）需离线放置于 `ckpt/pretrained/`。
-由于训练环境无外网，权重需从本地传入。
+### 3. 训练
 
-## 关键设计决策
+```bash
+# 完整训练
+python train.py --config configs/baseline.yaml
 
-| 决策 | 原因 |
+# 断点续训（实例有 72h 上限，必备）
+python train.py --config configs/baseline.yaml --resume ckpt/last.pth
+
+# 冒烟测试（验证链路是否通）
+python train.py --config configs/baseline.yaml --override epochs=1,batch_size=2
+
+# 参数覆盖
+python train.py --config configs/baseline.yaml --override batch_size=6,loss=ce_dice
+```
+
+---
+
+## 项目结构
+
+```
+unet/
+├── train.py                 训练入口（AMP / 断点续训 / per-class IoU / 吞吐统计）
+├── configs/
+│   └── baseline.yaml        基线配置（纯 CE、fp32、无优化）
+├── src/
+│   ├── loveda.py            Dataset：1024 原图动态裁剪 512 + 几何增强
+│   ├── models/unet.py       手写 U-Net + ResNet34 编码器
+│   ├── losses.py            CE / Dice / Combined
+│   └── metrics.py           混淆矩阵累积计算 mIoU / mAcc
+├── tools/
+│   └── prepare_data.py      索引生成 + 类别分布统计
+├── docs/
+│   └── PERFORMANCE.md       性能基准与优化记录
+└── data/ ckpt/ logs/        （不入库）
+```
+
+---
+
+## 关键实现
+
+### U-Net 结构
+
+编码器复用 `torchvision.resnet34` 的五个阶段，解码器为四层 `ConvTranspose2d + skip concat`：
+
+```
+输入 512x512x3
+  stem(/2, 64) -------------------------+
+  maxpool(/4)                           |
+  layer1(/4, 64) ------------+          |
+  layer2(/8, 128) -----+     |          |
+  layer3(/16, 256) --+ |     |          |
+  layer4(/32, 512)   | |     |          |
+    up4 -> cat(s3)   | |     |          |
+    up3 -> cat(s2) --+ |     |          |
+    up2 -> cat(s1) ----+     |          |
+    up1 -> cat(s0) ----------+          |
+    final_up(/1) -> 1x1 head -> 512x512x7
+```
+
+参数量 24.43 M。
+
+### 标签编码
+
+LoveDA 原始标签 `0 = no-data`、`1~7 = 七类地物`，训练时重映射为：
+
+| 原值 | 新值 |
 |---|---|
-| 不预切片，用原图动态裁剪 | 零预处理开销、更好的增强随机性；把「预打包」留作 Stage 3 的优化项 |
-| 手写 U-Net 而非用 smp | 环境装不了 smp；手写也便于后续替换模块做消融 |
-| 混淆矩阵累积而非逐 batch 平均 | 逐 batch 平均对不平衡类别有偏，累积才是标准口径 |
-| checkpoint 存 AMP scaler | 不存的话恢复训练后 loss 会跳变 |
+| 0（no-data） | **255**（`ignore_index`，不参与 loss 与梯度） |
+| 1~7 | **0~6**（连续类 id，`num_classes=7`） |
 
-## 实验记录
+这样做保证模型输出通道数语义正确（7 类就 7 通道），且 `255` 与合法类 id 绝不冲突。
 
-见 [experiments.md](experiments.md)。
+### 评测口径
 
-## 踩坑记录
+使用**全局混淆矩阵累积**而非逐 batch 平均：
 
-见 [report/pitfalls.md](report/pitfalls.md)（待补）。
+```python
+idx = t * C + p
+metric.mat += np.bincount(idx, minlength=C**2).reshape(C, C)
+iou = tp / (tp + fp + fn)   # 最后统一算一次
+```
+
+逐 batch 平均会让小 batch 和小目标被过度加权，与论文口径不一致，导致指标虚高。
+
+---
+
+## 已知问题与修复
+
+### 验证集裁剪错位（已修复）
+
+**现象**：`train_loss` 正常下降但 `val_loss` 达 2.2，mIoU 卡在 0.19。
+
+**诊断**：7 类分类的随机 CE 下界为 ln(7) = 1.946。观测值 2.2 **超过该下界**，说明评估数据本身有问题 —— 正常模型不可能比随机猜测更差。
+
+**根因**：验证分支中图像与标签用了不同的裁剪区域：
+
+```python
+img = TF.center_crop(img, [512, 512])   # 中心
+msk = msk[:512, :512]                   # 左上角 <- 错开 256 像素
+```
+
+**修复**：统一使用同一组 `(top, left)` 偏移。
+
+**效果**：同一份权重，mIoU 从 0.1861 -> **0.4861**，val_loss 从 2.15 -> 1.075。
+
+> 教训：图像与标签的任何几何变换必须共用同一组参数；`ln(num_classes)` 是判断评测是否失效的硬下界。
+
+---
+
+## 数据统计
+
+| 类别 | Train 占比 | Val 占比 | 差值 |
+|---|---|---|---|
+| background | 35.79% | 36.10% | +0.31 |
+| building | 11.06% | 7.21% | −3.85 |
+| road | 5.27% | 4.67% | −0.60 |
+| water | 6.39% | 11.71% | +5.32 |
+| barren | 5.22% | 4.36% | −0.86 |
+| forest | 16.07% | 7.37% | **−8.70** |
+| agriculture | 20.20% | 28.58% | **+8.38** |
+
+**不平衡度** 6.8 : 1（最少 road 5.27% vs 最多 background 35.79%），属温和区间，纯 CE 可正常收敛。
+
+**train/val 存在显著域偏移**（forest 与 agriculture 合计差 17 个百分点）—— LoveDA 本身为域自适应任务构建，train 与 val 覆盖不同地理环境。这是 val 指标低于 train 的主要原因，而非过拟合。
+
+---
+
+## 引用
+
+```bibtex
+@inproceedings{wang2021loveda,
+  title={LoveDA: A Remote Sensing Land-Cover Dataset for Domain Adaptive Semantic Segmentation},
+  author={Junjue Wang and Zhuo Zheng and Ailong Ma and Xiaoyan Lu and Yanfei Zhong},
+  booktitle={NeurIPS Datasets and Benchmarks Track},
+  year={2021}
+}
+```
+
+数据集仅限学术用途，商业使用需遵守 LoveDA 原始许可。
+
+---
+
+## License
+
+代码采用 MIT License。数据集版权归武汉大学 RSIDEA 团队所有。
