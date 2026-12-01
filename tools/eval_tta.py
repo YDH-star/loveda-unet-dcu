@@ -106,7 +106,7 @@ def main():
     transforms = {"none": d4_transforms()[:1], "flip4": flip4_transforms(),
                   "d4": d4_transforms()}[args.tta]
 
-    model = build_model(n_cls, None).to(dev)
+    model = build_model(n_cls, None, cfg["model"].get("use_attention", False)).to(dev)
     ck = torch.load(args.ckpt, map_location=dev)
     model.load_state_dict(ck["model"])
     model.eval()

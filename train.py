@@ -91,7 +91,8 @@ def main():
     print(f"train batches: {len(train_loader)} | val batches: {len(val_loader)}")
     print(f"aug: {cfg.get('aug')}")
 
-    model = build_model(cfg["model"]["num_classes"], cfg["model"].get("pretrained")).to(dev)
+    model = build_model(cfg["model"]["num_classes"], cfg["model"].get("pretrained"),
+                        cfg["model"].get("use_attention", False)).to(dev)
     # 注意：该开关在 model 段（与 bench_e2e 保持一致），不要在 train 段读取
     use_ch_last = bool(cfg["model"].get("channels_last", False))
     if use_ch_last:
