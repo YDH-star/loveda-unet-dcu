@@ -70,6 +70,8 @@ def main():
     ap.add_argument("--config", default="configs/baseline.yaml")
     ap.add_argument("--resume", default=None)
     ap.add_argument("--override", default=None)
+    ap.add_argument("--legacy-loop", action="store_true",
+                    help="恢复优化前的逐迭代 .item() 与 train metric，仅用于同会话 A/B 对照")
     args = ap.parse_args()
 
     cfg = load_cfg(args.config, parse_override(args.override))
@@ -78,6 +80,7 @@ def main():
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"device: {dev} | {torch.cuda.get_device_name(0) if dev=='cuda' else 'CPU'}")
+    print(f"loop: {'legacy (per-iter item + train metric)' if args.legacy_loop else 'optimized'}")
     print(json.dumps(cfg, ensure_ascii=False, indent=2))
 
     train_loader = build_loader(cfg["data"]["index_csv"], "train", cfg["data"]["size"],
@@ -121,8 +124,13 @@ def main():
     for epoch in range(start_epoch, t["epochs"]):
         model.train()
         n_img = 0
-        # 损失累积留在 GPU 上，整个 epoch 只同步一次（见 docs/PERFORMANCE.md 2.5）
-        loss_acc = torch.zeros((), device=dev)
+        use_legacy = args.legacy_loop
+        if use_legacy:
+            lmetric = SegMetric(cfg["model"]["num_classes"], t.get("ignore_index", IGNORE_INDEX))
+            run_loss = 0.0
+        else:
+            # 损失累积留在 GPU 上，整个 epoch 只同步一次（见 docs/PERFORMANCE.md 2.5）
+            loss_acc = torch.zeros((), device=dev)
         torch.cuda.reset_peak_memory_stats() if dev == "cuda" else None
         t0 = time.time()
 
@@ -142,7 +150,11 @@ def main():
                 torch.nn.utils.clip_grad_norm_(model.parameters(), t["grad_clip"])
             scaler.step(opt); scaler.update()
 
-            loss_acc += loss.detach() * img.size(0)   # 按样本数加权，与旧的逐迭代口径一致
+            if use_legacy:
+                run_loss += loss.item() * img.size(0)
+                lmetric.update(out.argmax(1), msk)
+            else:
+                loss_acc += loss.detach() * img.size(0)   # 按样本数加权，与旧口径一致
             n_img += img.size(0)
 
             if it % t.get("log_every", 20) == 0:
@@ -150,7 +162,7 @@ def main():
                 print(f"  ep{epoch} it{it}/{len(train_loader)} loss={loss.item():.4f} lr={lr:.2e}", flush=True)
 
         train_time = time.time() - t0
-        tr_loss = float(loss_acc.item()) / max(1, n_img)
+        tr_loss = (run_loss if use_legacy else float(loss_acc.item())) / max(1, n_img)
         thr = n_img / train_time
         sched.step()
 
