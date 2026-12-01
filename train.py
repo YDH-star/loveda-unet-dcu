@@ -92,7 +92,9 @@ def main():
     print(f"aug: {cfg.get('aug')}")
 
     model = build_model(cfg["model"]["num_classes"], cfg["model"].get("pretrained")).to(dev)
-    if t.get("channels_last"):
+    # 注意：该开关在 model 段（与 bench_e2e 保持一致），不要在 train 段读取
+    use_ch_last = bool(cfg["model"].get("channels_last", False))
+    if use_ch_last:
         model = model.to(memory_format=torch.channels_last)
 
     crit = build_loss(t.get("loss", "ce"), cfg["model"]["num_classes"], t.get("ignore_index", IGNORE_INDEX))
@@ -137,7 +139,7 @@ def main():
         for it, (img, msk) in enumerate(train_loader):
             img = img.to(dev, non_blocking=True)
             msk = msk.to(dev, non_blocking=True)
-            if t.get("channels_last"):
+            if use_ch_last:
                 img = img.contiguous(memory_format=torch.channels_last)
 
             opt.zero_grad(set_to_none=True)

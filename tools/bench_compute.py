@@ -20,9 +20,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.models.unet import build_model  # noqa: E402
 
 
-def run(model, crit, bs, dtype, iters, size=512):
+def run(model, crit, bs, dtype, iters, size=512, ch_last=False):
     dev = "cuda"
     x = torch.randn(bs, 3, size, size, device=dev)
+    if ch_last:
+        x = x.contiguous(memory_format=torch.channels_last)
     y = torch.randint(0, 7, (bs, size, size), device=dev)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
     use_amp = dtype != "fp32"
@@ -60,18 +62,23 @@ def main():
     ap.add_argument("--dtypes", nargs="+", default=["fp32", "fp16"], choices=["fp32", "fp16", "bf16"])
     ap.add_argument("--iters", type=int, default=10)
     ap.add_argument("--size", type=int, default=512)
+    ap.add_argument("--channels-last", action="store_true", help="NHWC 内存格式")
     args = ap.parse_args()
 
     cfg = yaml.safe_load(open(args.config))
     model = build_model(cfg["model"]["num_classes"], cfg["model"].get("pretrained")).cuda()
+    if args.channels_last:
+        model = model.to(memory_format=torch.channels_last)
     crit = torch.nn.CrossEntropyLoss(ignore_index=255).cuda()
-    print(f"device: {torch.cuda.get_device_name(0)} | size {args.size} | iters {args.iters}")
+    print(f"device: {torch.cuda.get_device_name(0)} | size {args.size} | iters {args.iters} "
+          f"| layout {'NHWC' if args.channels_last else 'NCHW'}")
     print(f"{'batch':>6} {'dtype':>6} {'img/s':>9} {'峰值显存':>10} {'loss':>8}")
 
     for dtype in args.dtypes:
         for bs in args.batch_sizes:
             try:
-                ips, peak, loss = run(model, crit, bs, dtype, args.iters, args.size)
+                ips, peak, loss = run(model, crit, bs, dtype, args.iters, args.size,
+                                      args.channels_last)
                 print(f"{bs:>6} {dtype:>6} {ips:>9.1f} {peak:>9.2f}G {loss:>8.3f}")
             except RuntimeError as e:
                 if "out of memory" in str(e).lower():
