@@ -13,34 +13,41 @@
 
 ## 结果
 
-| 指标 | Baseline (CE) | 说明 |
-|---|---|---|
-| **mIoU** | **0.5128** | epoch 23，验证集 1669 张 |
-| mAcc | 0.6342 | 像素准确率 |
-| val_loss | 0.9292 | 交叉熵（随机下界 ln7 = 1.946） |
-| 训练吞吐 | 30.4 img/s | batch 6 / 4 workers / fp32，34 轮均值 |
-| 显存峰值 | 2.50 GB | 16 GB 仅用 16% |
-| 推理延迟 | 34.3 ms/img | 512×512 单张，验证集均值 |
+| 指标 | Baseline | Optimized | 说明 |
+|---|---|---|---|
+| **mIoU** | 0.5128 | **0.5197** | 各自最优轮次（ep23 / ep25），1699 张验证集 |
+| mAcc | 0.6342 | **0.6469** | 像素准确率 |
+| 训练吞吐 | 30.4 img/s | **52.2 img/s** | 40 轮中位数，**1.70x** |
+| 单轮耗时 | 138.7 s | **70.4 s** | train + val，**1.97x** |
+| 验证延迟 | 34.0 ms/img | **13.2 ms/img** | 512×512 单张 |
+| 显存峰值 | 2.50 GB | **1.50 GB** | −40% |
+
+**Optimized 配置**：`configs/final_amp.yaml` = `num_workers=12` + AMP fp16 + 训练循环优化。
+精度持平（0.5128 → 0.5197 在噪声范围内），吞吐接近翻倍。
 
 **Per-class IoU**
 
-| background | building | road | water | barren | forest | agriculture |
-|---|---|---|---|---|---|---|
-| 0.534 | **0.623** | 0.507 | 0.630 | 0.361 | 0.434 | 0.500 |
+| | background | building | road | water | barren | forest | agriculture |
+|---|---|---|---|---|---|---|---|
+| Baseline | 0.534 | 0.623 | 0.507 | 0.630 | 0.361 | **0.434** | 0.500 |
+| Optimized | **0.542** | **0.643** | 0.507 | **0.677** | 0.355 | 0.409 | **0.506** |
 
-![训练曲线](docs/figs/training_curve.png)
+![最终配置与 baseline 对比](docs/figs/final_vs_baseline.png)
 
-**收敛形态**：验证集 mIoU 在 epoch 23 达到峰值后进入平台期，其后 10 轮（ep24~ep33）未再突破；
-同期 `train_loss` 继续从 0.5877 降至 0.5296，而 `val_loss` 从 0.9292 回升至 1.0383。
-这是典型的过拟合信号，故在第 34 轮提前停止，取 epoch 23 的 checkpoint 作为 baseline。
+**收敛形态**：两条曲线几乎重合，说明优化只改变了"跑多快"，没有改变"学到什么"。
+Baseline 在 ep23 见顶后进入平台期（其 ep24~ep33 全部落在 0.456~0.497），故提前停止；
+Optimized 跑满 40 轮，ep25 达到 0.5197，其后在 0.48~0.51 之间震荡，同样进入平台期。
 
-> **指标口径声明**：该 checkpoint 按验证集 mIoU 挑选，存在选择性偏差（从 34 个 epoch 中取最优）。
-> 项目无独立测试集，实际泛化性能可能略低于此值。
+> **指标口径声明**
 >
-> 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器。
+> 1. 两个 checkpoint 均按验证集 mIoU 挑选（分别从 34 / 40 个 epoch 中取最优），存在选择性偏差；
+>    且 Optimized 的峰值较为突出（次高 0.5055），应理解为"精度无显著差异"而非"精度提升"。
+> 2. 项目无独立测试集，实际泛化性能可能略低于此值。
+> 3. AMP 下 CE 在 fp16 中计算，`val_loss` 数值与 fp32 不完全可比，故未列入对照。
+> 4. 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器。
 
 **已完成的消融**：数据增强加强（E02）已测，mIoU +0.0018 落在噪声内、吞吐 −33%，不采纳。
-完整实验记录与判据见 [experiments.md](experiments.md)。
+完整实验记录与判据见 [experiments.md](experiments.md)，性能细节见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 
 ---
 

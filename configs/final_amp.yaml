@@ -1,0 +1,41 @@
+# 最终配置：在 baseline 之上启用 Stage 3 的已验证优化项
+#   num_workers 4 -> 12 ：训练侧已饱和，但验证阶段 IO 仍受益（整轮 −8%）
+#   amp fp16            ：算力上限 43.8 -> 54.4，显存 2.50 -> 1.49 GB
+#   训练循环已经在 train.py 里优化（去掉未使用的 train metric 与逐迭代同步）
+#
+# 复现：python train.py --config configs/final_amp.yaml
+# 结果：mIoU 0.5197 / 训练吞吐 52.2 img/s / 每轮 70.4 s（baseline 为 138.7 s）
+seed: 42
+
+data:
+  index_csv: data/index.csv
+  size: 512
+  num_workers: 12
+
+model:
+  num_classes: 7
+  pretrained: ckpt/pretrained/resnet34-b627a593.pth
+  channels_last: false      # 实测 −3.3%，不启用（见 docs/PERFORMANCE.md 2.5.3）
+
+# 与 baseline 完全一致，不做色彩/尺度增强（E02 已验证无收益）
+aug:
+  hflip: 0.5
+  vflip: 0.5
+  rot90: true
+  scale: [1.0, 1.0]
+  rotate: 0.0
+  color: 0.0
+
+train:
+  epochs: 40
+  batch_size: 6
+  val_batch_size: 6
+  lr: 0.0001
+  weight_decay: 0.0001
+  amp: true
+  loss: ce
+  ignore_index: 255
+  grad_clip: 1.0
+  log_every: 20
+  save_dir: ckpt/final
+  log_csv: logs/train_final_amp.csv

@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--la", default="E00 baseline")
     ap.add_argument("--lb", default="E02 +aug")
     ap.add_argument("--out", default="docs/figs/e02_vs_baseline.png")
+    ap.add_argument("--title", default=None, help="图上方标题，默认按最佳 mIoU 自动生成")
     args = ap.parse_args()
 
     a, b = load(args.a), load(args.b)
@@ -72,8 +73,10 @@ def main():
         for s in ("top", "right"):
             ax.spines[s].set_visible(False)
 
-    fig.suptitle("Augmentation ablation: accuracy ceiling unchanged, overfitting reduced, "
-                 "throughput −33%", fontsize=11.5, color="#333333", y=0.98)
+    ba = max(a["mIoU"]); bb = max(b["mIoU"])
+    title = args.title or (f"{args.la}  vs  {args.lb}   |   "
+                           f"best mIoU {ba:.4f} / {bb:.4f}")
+    fig.suptitle(title, fontsize=11.5, color="#333333", y=0.98)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
