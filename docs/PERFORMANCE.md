@@ -302,6 +302,7 @@ DCU  Temp    AvgPwr  PwrCap   VRAM%  DCU%
 | P06 | channels_last（NHWC） | bs6 / fp16 | 54.4 → **52.6** | 1.47 | **−3.3%**（bs12：−2.1%） | 不变 | `bench_compute --channels-last`，纯算力对比 |
 | P07 | 预切片 / npy 分片 | — | **不采纳** | — | — | — | 训练侧数据已非瓶颈（2.5.2），验证侧收益不足以抵消精度风险 |
 | P08 | ONNX 固定 shape 推理 | | | | | | 待测 |
+| P09 | TTA（D4 八视角，仅推理） | 13.2 ms/img | **48.4 ms/img** | 推理耗时 **2.64x** | 0.5197 → **0.5292** | `tools/eval_tta.py` |
 
 ### 完整配置的最终结果（nw12 + amp + 循环优化，40 轮）
 

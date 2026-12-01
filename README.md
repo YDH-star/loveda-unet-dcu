@@ -13,24 +13,27 @@
 
 ## 结果
 
-| 指标 | Baseline | Optimized | 说明 |
+| 指标 | Baseline | Optimized | Optimized + TTA |
 |---|---|---|---|
-| **mIoU** | 0.5128 | **0.5197** | 各自最优轮次（ep23 / ep25），1699 张验证集 |
-| mAcc | 0.6342 | **0.6469** | 像素准确率 |
-| 训练吞吐 | 30.4 img/s | **52.2 img/s** | 40 轮中位数，**1.70x** |
-| 单轮耗时 | 138.7 s | **70.4 s** | train + val，**1.97x** |
-| 验证延迟 | 34.0 ms/img | **13.2 ms/img** | 512×512 单张 |
-| 显存峰值 | 2.50 GB | **1.50 GB** | −40% |
+| **mIoU** | 0.5128 | 0.5197 | **0.5292** |
+| mAcc | 0.6342 | 0.6469 | **0.6513** |
+| 训练吞吐 | 30.4 img/s | **52.2 img/s** | 同左 |
+| 单轮耗时 | 138.7 s | **70.4 s** | 同左 |
+| 推理延迟 | 34.0 ms/img | 13.2 ms/img | 48.4 ms/img |
+| 显存峰值 | 2.50 GB | **1.50 GB** | 1.50 GB |
 
-**Optimized 配置**：`configs/final_amp.yaml` = `num_workers=12` + AMP fp16 + 训练循环优化。
-精度持平（0.5128 → 0.5197 在噪声范围内），吞吐接近翻倍。
+- **Optimized** 配置：`configs/final_amp.yaml` = `num_workers=12` + AMP fp16 + 训练循环优化。
+  吞吐 **1.70x**、单轮耗时 **1.97x**、显存 −40%，精度持平。
+- **TTA** 仅作用于推理（D4 群 8 视角，softmax 平均），不改权重、不参与训练，
+  精度 **+0.95 pt**，代价是推理耗时 2.64x。
 
 **Per-class IoU**
 
 | | background | building | road | water | barren | forest | agriculture |
 |---|---|---|---|---|---|---|---|
 | Baseline | 0.534 | 0.623 | 0.507 | 0.630 | 0.361 | **0.434** | 0.500 |
-| Optimized | **0.542** | **0.643** | 0.507 | **0.677** | 0.355 | 0.409 | **0.506** |
+| Optimized | 0.542 | 0.643 | 0.507 | 0.677 | 0.355 | 0.409 | 0.506 |
+| + TTA | **0.548** | **0.655** | **0.516** | **0.691** | **0.358** | 0.419 | **0.518** |
 
 ![最终配置与 baseline 对比](docs/figs/final_vs_baseline.png)
 
@@ -42,12 +45,14 @@ Optimized 跑满 40 轮，ep25 达到 0.5197，其后在 0.48~0.51 之间震荡�
 >
 > 1. 两个 checkpoint 均按验证集 mIoU 挑选（分别从 34 / 40 个 epoch 中取最优），存在选择性偏差；
 >    且 Optimized 的峰值较为突出（次高 0.5055），应理解为"精度无显著差异"而非"精度提升"。
-> 2. 项目无独立测试集，实际泛化性能可能略低于此值。
-> 3. AMP 下 CE 在 fp16 中计算，`val_loss` 数值与 fp32 不完全可比，故未列入对照。
-> 4. 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器。
+> 2. TTA 的 +0.95 pt 不含额外选择性偏差 —— 权重未变，变换集是预先定好的固定流程。
+> 3. 项目无独立测试集，实际泛化性能可能略低于此值。
+> 4. AMP 下 CE 在 fp16 中计算，`val_loss` 数值与 fp32 不完全可比，故未列入对照。
+> 5. 参考：LoveDA 论文（NeurIPS 2021 D&B）中 U-Net 的 mIoU 为 0.4437。本项目使用 ImageNet 预训练编码器。
 
-**已完成的消融**：数据增强加强（E02）已测，mIoU +0.0018 落在噪声内、吞吐 −33%，不采纳。
-完整实验记录与判据见 [experiments.md](experiments.md)，性能细节见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
+**已完成的消融**：数据增强加强（E02）已测，mIoU +0.0018 落在噪声内、吞吐 −33%，不采纳；
+channels_last 实测 −3.3%，排除。完整实验记录与判据见 [experiments.md](experiments.md)，
+性能细节见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 
 ---
 
