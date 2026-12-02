@@ -234,22 +234,39 @@ python train.py --config configs/baseline.yaml --override batch_size=6,loss=ce_d
 
 ```
 unet/
-├── train.py                 训练入口（AMP / 断点续训 / per-class IoU / 吞吐统计）
+├── train.py                  训练入口（AMP / 断点续训 / per-class IoU / 吞吐统计）
 ├── configs/
-│   └── baseline.yaml        基线配置（纯 CE、fp32、无优化）
+│   ├── baseline.yaml         基线：纯 CE、fp32、4 workers
+│   ├── final_amp.yaml        Stage 3 配置：nw12 + AMP + 循环优化
+│   ├── e01_weighted.yaml     ★ 最终采纳配置：上一行 + 类别加权 CE
+│   ├── e02_aug.yaml          E02 增强加强（未采纳）
+│   └── e03_cbam.yaml         E03 CBAM 注意力（未采纳）
 ├── src/
-│   ├── loveda.py            Dataset：1024 原图动态裁剪 512 + 几何增强
-│   ├── models/unet.py       手写 U-Net + ResNet34 编码器
-│   ├── losses.py            CE / Dice / Combined
-│   └── metrics.py           混淆矩阵累积计算 mIoU / mAcc
+│   ├── loveda.py             Dataset：1024 原图动态裁剪 512 + 几何增强（与标签严格对齐）
+│   ├── models/unet.py        手写 U-Net + ResNet34 编码器（可选 use_attention）
+│   ├── models/cbam.py        CBAM 通道/空间注意力
+│   ├── losses.py             CE / Dice / Combined，支持类别权重
+│   └── metrics.py            混淆矩阵累积，mIoU / mAcc / per-class
 ├── tools/
-│   ├── prepare_data.py      索引生成 + 类别分布统计
-│   └── plot_curve.py        从 csv 绘制训练曲线（本地运行）
+│   ├── prepare_data.py       索引生成 + 类别分布统计
+│   ├── check_aug.py          增强对齐自检（图像与标签是否像素级一致）
+│   ├── plot_curve.py         训练曲线（本地运行，需 matplotlib）
+│   ├── compare_runs.py       两次/三次训练曲线对比
+│   ├── plot_waterfall.py     优化瀑布图 + 每轮耗时分解
+│   ├── plot_pipeline.py      流程示意图（输出矢量 SVG）
+│   ├── visualize.py          预测抽样四联图 + 混淆矩阵
+│   ├── eval_tta.py           TTA 评测（D4 八视角 / 多尺度）
+│   ├── bench_compute.py      纯算力上限（不含数据加载）
+│   ├── bench_loader.py       DataLoader 吞吐 vs workers
+│   ├── bench_e2e.py          端到端吞吐（可切 AMP / channels_last）
+│   ├── bench_loop.py         训练循环开销的开关对照实验
+│   └── export_onnx.py        ONNX 导出 + 数值一致性验证（⚠️ 见 5.4，主环境勿装 onnx）
 ├── docs/
-│   ├── PERFORMANCE.md       性能基准与优化记录
-│   └── figs/
-│       └── training_curve.png
-└── data/ ckpt/ logs/        （不入库）
+│   ├── REPORT.md             技术报告（6 章）
+│   ├── PERFORMANCE.md        性能基准与优化记录
+│   └── figs/                 6 张图（1 张矢量流程图 + 5 张数据图）
+├── experiments.md            实验记录：假设 → 判据 → 结果 → 结论
+└── data/ ckpt/ logs/         （不入库）
 ```
 
 ---
@@ -299,6 +316,27 @@ iou = tp / (tp + fp + fn)   # 最后统一算一次
 ```
 
 逐 batch 平均会让小 batch 和小目标被过度加权，与论文口径不一致，导致指标虚高。
+
+### 类别加权损失
+
+混淆矩阵显示非背景类平均 **32.6%** 的像素被判成 background —— 一边倒的类别先验偏置。
+用 `sqrt(1/占比)` 归一化后的权重纠正（用 sqrt 而非纯逆频率，避免把背景压得过狠）：
+
+| | bg | bld | road | water | barren | forest | agri |
+|---|---|---|---|---|---|---|---|
+| 训练集占比 | .358 | .111 | .053 | .064 | .052 | .161 | .202 |
+| 权重 | **0.530** | 0.953 | 1.381 | 1.254 | 1.387 | 0.791 | 0.705 |
+
+**效果**：top-5 mIoU 0.5040 → **0.5216**，吞吐完全不变（只改损失计算，不碰前向反向）。
+代价与收益同源：background IoU −1.6，换来 road +3.3、forest +2.2、agriculture +2.2。
+
+### TTA（仅推理）
+
+D4 群的 8 种变换（90°×k 旋转 × 水平翻转）各前向一次，把输出**逆变换回原坐标系**后
+对 softmax 概率取平均。这组变换与训练增强同源，模型对其近似等变。
+
+**效果**：0.5272 → **0.5375**（+1.03 pt），推理 13.1 → 48.6 ms/img。
+8 视角只花 2.64x 时间而非 8x —— 数据只读一次，乘上去的只有前向计算。
 
 ---
 
