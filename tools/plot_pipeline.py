@@ -127,22 +127,25 @@ def main():
     pill(ax, 47, 22.6, "定位误差结构 → 指导损失设计", C_ACC)
 
     # ---------------- 图例 ----------------
-    legend = [("data side", C_DATA), ("compute side", C_COMPUTE),
-              ("CPU side", C_CPU), ("accuracy", C_ACC)]
+    legend = [("data side", C_DATA), ("DCU compute", C_COMPUTE),
+              ("host CPU", C_CPU), ("accuracy", C_ACC)]
     x = 7
-    ax.text(x, 12.6, "change acts on:", fontsize=8.8, color=MUTED, va="center")
+    ax.text(x, 14.2, "change acts on:", fontsize=8.8, color=MUTED, va="center")
     x += 17
     for name, c in legend:
-        ax.add_patch(FancyBboxPatch((x, 11.5), 1.8, 2.2, boxstyle="round,pad=0.2,rounding_size=0.6",
+        ax.add_patch(FancyBboxPatch((x, 13.1), 1.8, 2.2, boxstyle="round,pad=0.2,rounding_size=0.6",
                                     fc=c, ec="none", alpha=0.85))
-        ax.text(x + 2.6, 12.6, name, fontsize=8.8, color=INK, va="center")
-        x += 15
+        ax.text(x + 2.6, 14.2, name, fontsize=8.8, color=INK, va="center")
+        x += 17
 
     # ---------------- 底部说明 ----------------
-    ax.text(7, 6.6, "瓶颈转移：数据侧 → 算力侧 → CPU 侧。"
+    ax.text(7, 10.2, "分工：DCU 只做矩阵运算（卷积 / 反向）；8 核 CPU 负责 PNG 解码与增强（12 个 worker）、"
+                     "训练循环记账、每次迭代 25 MB 的设备间搬运 —— 所以“CPU 侧”是一个真实存在的瓶颈面。",
+            fontsize=8.6, color=MUTED, va="center")
+    ax.text(7, 6.4, "瓶颈转移：数据侧 → 算力侧 → CPU 侧。"
                     "两侧同时紧张时，单改一侧的收益会被另一侧吃掉（AMP 单独只 +1.4%，与 worker 扩容叠加 +35%）。",
             fontsize=8.6, color=MUTED, va="center")
-    ax.text(7, 3.4, "单轮速率为冷缓存；表中 52.2 / 70.4 s 为 40 轮中位数 —— 第 1 轮后数据集全部驻留页缓存，"
+    ax.text(7, 2.6, "单轮速率为冷缓存；表中 52.2 / 70.4 s 为 40 轮中位数 —— 第 1 轮后数据集全部驻留页缓存，"
                     "单轮会低估约 17%。", fontsize=8.6, color=MUTED, va="center")
 
     fig.tight_layout()
