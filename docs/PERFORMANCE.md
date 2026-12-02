@@ -219,7 +219,7 @@ np.bincount(idx, minlength=49)              # 对 157 万元素做直方图
 
 ### 2.7 多轮训练中，第 2 轮起数据全在页缓存里
 
-最终配置（`configs/final_amp.yaml`，nw12 + amp）跑满 40 轮的实测吞吐分布：
+Stage 3 配置（`configs/final_amp.yaml`，nw12 + amp）跑满 40 轮的实测吞吐分布：
 
 | 轮次 | 训练吞吐 | 验证延迟 |
 |---|---|---|
@@ -301,8 +301,10 @@ DCU  Temp    AvgPwr  PwrCap   VRAM%  DCU%
 | L5 | 预切片 512 + npy 分片 | 评估后放弃（见 2.8） | ❌ 不采纳 | 2.8 |
 | L6 | ONNX 固定 shape 推理 | 未做 | — | — |
 
-**最终配置**（`configs/final_amp.yaml`）：`nw12 + AMP + 循环优化`，
+**Stage 3 配置**（`configs/final_amp.yaml`）：`nw12 + AMP + 循环优化`，
 40 轮中位吞吐 **52.2 img/s**，每轮 **70.4 s**，显存 **1.50 GB**。
+最终采纳的配置在此基础上加了类别加权 CE（`configs/e01_weighted.yaml`），
+**吞吐完全相同**，精度 +1.44 pt。
 
 **三处与原计划的偏差：**
 
@@ -328,19 +330,22 @@ DCU  Temp    AvgPwr  PwrCap   VRAM%  DCU%
 | P06 | channels_last（NHWC） | bs6 / fp16 | 54.4 → **52.6** | 1.47 | **−3.3%**（bs12：−2.1%） | 不变 | `bench_compute --channels-last`，纯算力对比 |
 | P07 | 预切片 / npy 分片 | — | **不采纳** | — | — | — | 训练侧数据已非瓶颈（2.5.2），验证侧收益不足以抵消精度风险 |
 | P08 | ONNX 固定 shape 推理 | | | | | | 待测 |
-| P09 | TTA（D4 八视角，仅推理） | 13.2 ms/img | **48.4 ms/img** | 推理耗时 **2.64x** | 0.5197 → **0.5292** | `tools/eval_tta.py` |
+| P09 | TTA（D4 八视角，仅推理） | 13.1 → 48.6 ms/img | — | 1.50 | 推理 **2.64x** | 0.5272 → **0.5375** | `tools/eval_tta.py` |
 
-### 完整配置的最终结果（nw12 + amp + 循环优化，40 轮）
+### 完整配置的最终结果（nw12 + amp + 循环优化 + 类别加权，40 轮）
 
 | 指标 | Baseline | Final | 变化 |
 |---|---|---|---|
 | 训练吞吐（40 轮中位） | 30.8 img/s | **52.2 img/s** | **1.70x** |
-| 验证延迟 | 34.0 ms/img | **13.2 ms/img** | **2.58x** |
+| 验证延迟 | 34.0 ms/img | **13.1 ms/img** | **2.60x** |
 | 单轮耗时（train+val） | 138.7 s | **70.4 s** | **1.97x** |
 | 显存峰值 | 2.50 GB | **1.50 GB** | −40% |
-| mIoU | 0.5128 | 0.5197 | 无显著差异 |
+| mIoU | 0.5128 | **0.5272** | **+1.44 pt**（TTA 后 0.5375） |
 
-复现：`python train.py --config configs/final_amp.yaml`
+复现：`python train.py --config configs/e01_weighted.yaml`
+
+> 类别加权 CE 只改损失计算，**吞吐与未加权版本完全一致**（52.2 img/s / 13.1 ms），
+> 因此本章的性能结论不因它而改变；精度侧的推导见 experiments.md 的 E01' 一节。
 
 > 注：单轮耗时是用户真正能感知的量（1.97x），比训练吞吐（1.70x）更能代表整体收益 ——
 > 因为验证阶段也在优化范围里（worker 12 让 val 从 34.0 降到 13.2 ms）。
