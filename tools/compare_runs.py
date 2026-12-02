@@ -31,19 +31,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--a", default="logs/train_baseline.csv")
     ap.add_argument("--b", default="logs/train_e02_aug.csv")
+    ap.add_argument("--c", default=None, help="可选的第三条曲线")
     ap.add_argument("--la", default="E00 baseline")
     ap.add_argument("--lb", default="E02 +aug")
+    ap.add_argument("--lc", default="third run")
     ap.add_argument("--out", default="docs/figs/e02_vs_baseline.png")
     ap.add_argument("--title", default=None, help="图上方标题，默认按最佳 mIoU 自动生成")
     args = ap.parse_args()
 
     a, b = load(args.a), load(args.b)
-    ca, cb = "#5B6B7B", "#C1121F"        # 基线用冷灰，改动用红
+    series = [(a, "#5B6B7B", args.la), (b, "#2E86AB", args.lb)]
+    if args.c:
+        series.append((load(args.c), "#C1121F", args.lc))
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 4.6), dpi=160)
 
     # ---- 左：val mIoU ----
-    for d, c, lab in ((a, ca, args.la), (b, cb, args.lb)):
+    for d, c, lab in series:
         i = max(range(len(d["mIoU"])), key=lambda k: d["mIoU"][k])
         ax1.plot(d["epoch"], d["mIoU"], color=c, lw=2.0,
                  label=f"{lab}  (best {d['mIoU'][i]:.4f} @ep{d['epoch'][i]})")
@@ -58,7 +62,7 @@ def main():
     ax1.grid(alpha=0.25, ls="--", lw=0.6)
 
     # ---- 右：泛化间隙 ----
-    for d, c, lab in ((a, ca, args.la), (b, cb, args.lb)):
+    for d, c, lab in series:
         gap = [v - t for v, t in zip(d["val_loss"], d["train_loss"])]
         ax2.plot(d["epoch"], gap, color=c, lw=2.0, label=lab)
         ax2.fill_between(d["epoch"], gap, 0, color=c, alpha=0.06)
@@ -73,16 +77,15 @@ def main():
         for s in ("top", "right"):
             ax.spines[s].set_visible(False)
 
-    ba = max(a["mIoU"]); bb = max(b["mIoU"])
-    title = args.title or (f"{args.la}  vs  {args.lb}   |   "
-                           f"best mIoU {ba:.4f} / {bb:.4f}")
+    bests = " / ".join(f"{max(d['mIoU']):.4f}" for d, _, _ in series)
+    title = args.title or (f"best mIoU: {bests}")
     fig.suptitle(title, fontsize=11.5, color="#333333", y=0.98)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     fig.savefig(args.out, bbox_inches="tight", facecolor="white")
 
-    for d, lab in ((a, args.la), (b, args.lb)):
+    for d, _, lab in series:
         i = max(range(len(d["mIoU"])), key=lambda k: d["mIoU"][k])
         gap_end = d["val_loss"][-1] - d["train_loss"][-1]
         print(f"{lab:<14} best mIoU {d['mIoU'][i]:.4f} @ep{d['epoch'][i]:<3} "
