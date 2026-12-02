@@ -29,9 +29,10 @@ class DiceLoss(nn.Module):
 class CombinedLoss(nn.Module):
     """CE + Dice，按 ce_weight / dice_weight 加权。"""
 
-    def __init__(self, num_classes=7, ignore_index=255, ce_weight=1.0, dice_weight=1.0):
+    def __init__(self, num_classes=7, ignore_index=255, ce_weight=1.0, dice_weight=1.0,
+                 ce_weight_vec=None):
         super().__init__()
-        self.ce = nn.CrossEntropyLoss(ignore_index=ignore_index)
+        self.ce = nn.CrossEntropyLoss(ignore_index=ignore_index, weight=ce_weight_vec)
         self.dice = DiceLoss(num_classes, ignore_index)
         self.cw = ce_weight
         self.dw = dice_weight
@@ -45,11 +46,20 @@ class CombinedLoss(nn.Module):
         return loss
 
 
-def build_loss(name="ce", num_classes=7, ignore_index=255):
+def build_loss(name="ce", num_classes=7, ignore_index=255, class_weights=None):
+    """class_weights: 长度 num_classes 的 list，用于缓解类别先验偏置。
+
+    本项目验证集上非背景类平均有 32.6% 的像素被判成 background（见 experiments.md
+    「错误结构」一节），属于一边倒的类别偏置，适合用加权 CE 纠正。
+    """
+    w = None
+    if class_weights is not None:
+        w = torch.tensor(class_weights, dtype=torch.float32)
+
     if name == "ce":
-        return nn.CrossEntropyLoss(ignore_index=ignore_index)
+        return nn.CrossEntropyLoss(ignore_index=ignore_index, weight=w)
     if name == "ce_dice":
-        return CombinedLoss(num_classes, ignore_index, 1.0, 1.0)
+        return CombinedLoss(num_classes, ignore_index, 1.0, 1.0, ce_weight_vec=w)
     if name == "dice":
         return DiceLoss(num_classes, ignore_index)
     raise ValueError(f"unknown loss: {name}")

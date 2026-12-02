@@ -98,7 +98,8 @@ def main():
     if use_ch_last:
         model = model.to(memory_format=torch.channels_last)
 
-    crit = build_loss(t.get("loss", "ce"), cfg["model"]["num_classes"], t.get("ignore_index", IGNORE_INDEX))
+    crit = build_loss(t.get("loss", "ce"), cfg["model"]["num_classes"],
+                      t.get("ignore_index", IGNORE_INDEX), t.get("class_weights"))
     opt = torch.optim.AdamW(model.parameters(), lr=t["lr"], weight_decay=t.get("weight_decay", 1e-4))
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=t["epochs"], eta_min=t["lr"] * 0.05)
     scaler = torch.amp.GradScaler("cuda", enabled=t.get("amp", False))

@@ -1,0 +1,46 @@
+# E01'：加权 CE（用类别权重纠正背景偏置）
+#
+# 为什么做这一组：混淆矩阵显示非背景类平均 32.6% 的像素被判成 background
+# （road 38.3%、barren 44.1%），是一边倒的类别先验偏置 —— 正是加权损失针对的问题。
+# 详见 experiments.md「错误结构：一半的错是地物被吞成背景」。
+#
+# 权重 = sqrt(1 / 训练集类别占比)，再归一化到均值 1（抑制过度补偿，避免背景崩掉）：
+#   占比  [.3579 .1106 .0527 .0639 .0522 .1607 .2020]
+#   权重  [0.530 0.953 1.381 1.254 1.387 0.791 0.705]   bg : barren = 1 : 2.62
+#
+# 相对 configs/final_amp.yaml 只改 train.loss / train.class_weights 两项（单变量）。
+seed: 42
+
+data:
+  index_csv: data/index.csv
+  size: 512
+  num_workers: 12
+
+model:
+  num_classes: 7
+  pretrained: ckpt/pretrained/resnet34-b627a593.pth
+  channels_last: false
+  use_attention: false
+
+aug:
+  hflip: 0.5
+  vflip: 0.5
+  rot90: true
+  scale: [1.0, 1.0]
+  rotate: 0.0
+  color: 0.0
+
+train:
+  epochs: 40
+  batch_size: 6
+  val_batch_size: 6
+  lr: 0.0001
+  weight_decay: 0.0001
+  amp: true
+  loss: ce
+  class_weights: [0.530, 0.953, 1.381, 1.254, 1.387, 0.791, 0.705]
+  ignore_index: 255
+  grad_clip: 1.0
+  log_every: 20
+  save_dir: ckpt/e01w
+  log_csv: logs/train_e01_weighted.csv
