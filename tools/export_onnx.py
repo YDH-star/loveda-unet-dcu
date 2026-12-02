@@ -15,6 +15,11 @@
     python tools/export_onnx.py --ckpt ckpt/e01w/best.pth --out ckpt/e01w/model.onnx
 
 注意：导出在 CPU 上完成（不依赖 DCU 算子），模型以 fp32 导出。
+
+⚠️ 在本项目的主环境中**不要安装** onnx：它会被 torchvision 经 torch.onnx 间接导入，
+而 onnx 新版要求 numpy>=2 / protobuf>=6，与 torch 2.3.0+das 的 ABI 冲突，
+装上之后 `import torchvision` 直接失败（详见 docs/REPORT.md 5.4）。
+本脚本保留是为了在独立环境（有适配的 onnx 版本或 TensorRT/ROCm EP 的机器）上复用。
 """
 import argparse
 import os

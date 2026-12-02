@@ -329,7 +329,7 @@ DCU  Temp    AvgPwr  PwrCap   VRAM%  DCU%
 | P05 | workers 8 → 12 | bs6 / nw12 / fp16 | 44.9（train 持平） | 1.49 | 整轮 **0.92x**（86.8 → 79.8 s） | 不变 | 整轮实测；16 workers 整轮 0.91x 但 train 掉到 43.7 |
 | P06 | channels_last（NHWC） | bs6 / fp16 | 54.4 → **52.6** | 1.47 | **−3.3%**（bs12：−2.1%） | 不变 | `bench_compute --channels-last`，纯算力对比 |
 | P07 | 预切片 / npy 分片 | — | **不采纳** | — | — | — | 训练侧数据已非瓶颈（2.5.2），验证侧收益不足以抵消精度风险 |
-| P08 | ONNX 固定 shape 推理 | — | **未做** | — | — | — | 目标硬件缺 ROCm 执行后端，导出可做但无加速意义 |
+| P08 | ONNX 导出 | — | **尝试后放弃** | — | — | — | 无 ROCm 执行后端（测不出加速）；且 onnx 会经 torch.onnx 被 torchvision 导入，其依赖与 torch+das 冲突，见 5.4 |
 | P09 | TTA（D4 八视角，仅推理） | 13.1 → 48.6 ms/img | — | 1.50 | 推理 **2.64x** | 0.5272 → **0.5375** | `tools/eval_tta.py` |
 
 ### 完整配置的最终结果（nw12 + amp + 循环优化 + 类别加权，40 轮）

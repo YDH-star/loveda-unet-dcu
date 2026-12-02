@@ -342,6 +342,21 @@ msk = msk[:512, :512]                   # 左上角 <- 错开 256 像素
 **开关打开也不生效，且不报任何错**。这个 bug 是在准备 channels_last 实验时发现的；
 若不修，实验会得出「channels_last 无效」的假结论。
 
+### 装 ONNX 把底层环境打坏（已回退）
+
+执行 `pip install onnx onnxruntime` 时，pip 顺手把 `numpy` 1.24.3 → 2.4.6、
+`protobuf` 5.28.2 → 7.36.2。而 `torch 2.3.0+das` 是按旧 ABI 编译的定制包。
+
+**报错位置很有迷惑性**：`import torchvision` 失败，报的是 protobuf 版本不匹配 ——
+因为 torchvision 会经 `torch.onnx` 导入 `onnx`。装一个与训练无关的包，却让训练代码的第一行
+import 就挂了，错误信息还指向另一个库。
+
+恢复：`pip uninstall -y onnx onnxruntime` + 回退 numpy / protobuf 到原版本，
+验证 `numpy 1.24.3 / protobuf 5.28.2 / torch 2.3.0 / torchvision 0.18.1 / cuda True`。
+
+> 定制环境里一律锁版本（`包==版本`），或先 `pip install --dry-run` 看它会动什么。
+> 详见 [docs/REPORT.md](docs/REPORT.md) 5.4 节。
+
 ---
 
 ## 数据统计

@@ -409,6 +409,34 @@ msk = msk[:512, :512]                   # 左上角 ← 错开 256 像素
 **教训**：基准脚本也要有自检。现在每个基准都会打印实际生效的配置，并且留一个"已知答案"的对照组
 （例如每次 worker 扫描都复跑一次 w8，确认环境没漂）。
 
+### 5.4 pip 装包把底层环境打坏了
+
+为了做 ONNX 导出验证，执行了 `pip install onnx onnxruntime`。pip 顺手做了两件没被要求的事：
+
+```
+Attempting uninstall: numpy      1.24.3 → 2.4.6
+Attempting uninstall: protobuf   5.28.2 → 7.36.2
+```
+
+`torch 2.3.0+das` 是按 numpy 1.x / protobuf 5.x 的 ABI 编译的定制包，两个升级都会打断它。
+**更麻烦的是报错的位置**：`import torchvision` 失败，报的却是 protobuf 版本不匹配 ——
+因为 torchvision 会经 `torch.onnx` 导入 `onnx`。也就是说，装一个"与训练无关"的包，
+让训练代码的第一行 import 就挂了，而错误信息指向 protobuf，很容易误判根因（第一反应是 numpy ABI）。
+
+恢复：`pip uninstall -y onnx onnxruntime`，再把 numpy / protobuf 回退到原版本。
+验证清单：numpy 1.24.3、protobuf 5.28.2、torch 2.3.0、torchvision 0.18.1、`cuda.is_available()` 为 True。
+
+**三条教训：**
+
+1. 定制环境里一律锁版本（`包==版本`），或先 `pip install --dry-run` 看它会动什么
+2. `ERROR: pip's dependency resolver ...` 那几行**不是噪音** —— 里面明确写着
+   `xformers requires numpy<=1.24.3`
+3. 装完立刻验证核心链路（`import torch, torchvision` + 一次 DCU 运算），
+   不要等到训练报错才发现
+
+**因此 P08 终止。** 收益为零（无 ROCm 执行后端，导出测不出加速），风险为高（会打断整个训练管线），
+不值得为它污染一个精心配置的环境。这条和 4.3 节的预切片一样，属于"评估后主动放弃"。
+
 ---
 
 ## 六、结论与可迁移经验
