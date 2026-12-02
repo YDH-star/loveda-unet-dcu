@@ -100,6 +100,7 @@ def main():
 
     crit = build_loss(t.get("loss", "ce"), cfg["model"]["num_classes"],
                       t.get("ignore_index", IGNORE_INDEX), t.get("class_weights"))
+    crit = crit.to(dev)   # 类别权重是 buffer，必须与 logits 同设备
     opt = torch.optim.AdamW(model.parameters(), lr=t["lr"], weight_decay=t.get("weight_decay", 1e-4))
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=t["epochs"], eta_min=t["lr"] * 0.05)
     scaler = torch.amp.GradScaler("cuda", enabled=t.get("amp", False))

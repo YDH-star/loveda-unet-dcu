@@ -29,6 +29,9 @@ class SegMetric:
         acc = np.where(mat.sum(1) > 0, tp / np.maximum(mat.sum(1), 1), np.nan)
         return {
             "miou": float(np.nanmean(iou)),
+            # 注意：macc 是「各类召回率的宏平均」，不是像素准确率。
+            # acc_i = tp_i / 该 GT 类的总像素，即 recall_i；而 recall 恒 >= IoU，
+            # 所以 macc 必然 >= miou，不能拿两者的大小关系论证任何事。
             "macc": float(np.nanmean(acc)),
             "iou": iou,
             "acc": acc,
