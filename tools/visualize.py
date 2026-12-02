@@ -79,6 +79,8 @@ def main():
     ap.add_argument("--ckpt", default="ckpt/final/best.pth")
     ap.add_argument("--split", default="val")
     ap.add_argument("--n", type=int, default=5, help="抽样网格的行数")
+    ap.add_argument("--min-classes", type=int, default=3,
+                    help="只抽含至少这么多类别的样本，避免抽到几乎全背景的图")
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--out-grid", default="docs/figs/pred_grid.png")
     ap.add_argument("--out-cm", default="docs/figs/confusion.png")
@@ -101,7 +103,18 @@ def main():
     print(f"{args.split} 共 {len(ds)} 张")
 
     # ---------- 1. 抽样网格 ----------
-    idxs = np.linspace(0, len(ds) - 1, args.n).astype(int)
+    # 先扫候选，筛掉类别过于单调的样本（否则会抽到近乎全背景的图，看不出分割效果）
+    cand, step = [], max(1, len(ds) // 500)
+    for i in range(0, len(ds), step):
+        _, m = ds[i]
+        present = [c for c in torch.unique(m).tolist() if c != ignore]
+        if len(present) >= args.min_classes:
+            cand.append(i)
+    if len(cand) < args.n:                     # 兜底：不够就退回均匀抽样
+        cand = list(range(0, len(ds), max(1, len(ds) // args.n)))
+    idxs = [cand[int(k)] for k in np.linspace(0, len(cand) - 1, args.n).astype(int)]
+    print(f"合格候选 {len(cand)} 张（≥{args.min_classes} 类），抽出: {idxs}")
+
     cols = ["image", "ground truth", "prediction", "error"]
     fig, axes = plt.subplots(len(idxs), 4, figsize=(13.5, 3.35 * len(idxs)), dpi=140)
     axes = np.atleast_2d(axes)
